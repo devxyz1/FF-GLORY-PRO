@@ -12,7 +12,6 @@ import random
 import threading
 import uuid
 import warnings
-import zlib
 import hashlib
 import hmac
 from datetime import datetime
@@ -26,7 +25,7 @@ from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad
 
 from aiogram import Bot, Dispatcher, F
-from aiogram.filters import CommandStart, CommandObject
+from aiogram.filters import CommandStart, Command, CommandObject
 from aiogram.types import (
     Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 )
@@ -69,15 +68,7 @@ AES_KEY = bytes([89, 103, 38, 116, 99, 37, 68, 69, 117, 104, 54, 37, 90, 99, 94,
 AES_IV  = bytes([54, 111, 121, 90, 68, 114, 50, 50, 69, 51, 121, 99, 104, 106, 77, 37])
 
 _TLS = threading.local()
-_VER_CACHE = {}
-_VER_LOCK = threading.Lock()
-_FAST_PROXIES = ["http://103.152.112.162:80", "http://45.130.127.12:80", "http://47.243.10.10:80", "http://8.219.97.107:80"]
-_PROXY_LOCK = threading.Lock()
-
 _COOKIE_STR = "datadome=y23Z3X17pgkMHEt5zY8dqxC6BIf7WJMgC0RXNbqifHT7t9zajKe_hegFb1Ie9_7JixXpz7FRGVodOn~mWPk_NrqIIhUOXDYqKOahzoRQcyEy77GWEMcdA9_MqPJeM5qv"
-_PROTO_SEED_A = "789c33e2b193948ef6168bb3e749676567e30d17b193b4e370e3e3f28e3191d1977663e20e01006c3005ea"
-_PROTO_SEED_B = "789c2bb5d79755e1630e089793b4e3000012bc025a"
-_PROTO_MASK   = b"\x5a\x78\x4a\x69\x68\x61\x64\x39\x39"
 
 def _get_session():
     s = getattr(_TLS, "session", None)
@@ -388,12 +379,69 @@ async def cb_mybot(cb: CallbackQuery):
 async def cb_admin(cb: CallbackQuery):
     if not is_admin(cb.from_user.id): return await cb.answer("⛔ Admin Only", show_alert=True)
     await cb.answer()
-    await cb.message.edit_text("⚙️ <b>Admin Panel</b>\n\nGift: /gift ID Amount\nBan: /ban ID", reply_markup=kb_back(), parse_mode="HTML")
+    await cb.message.edit_text("⚙️ <b>Admin Panel</b>\n\nGift: <code>/gift ID Amount</code>\nBan: <code>/ban ID</code>", reply_markup=kb_back(), parse_mode="HTML")
 
+# ==================== ADMIN COMMANDS ====================
+@dp.message(Command("gift"))
+async def cmd_gift(message: Message):
+    if not is_admin(message.from_user.id):
+        return await message.answer("⛔ Admin Only.")
+    
+    args = message.text.split()
+    if len(args) != 3:
+        return await message.answer("Usage: <code>/gift USER_ID AMOUNT</code>", parse_mode="HTML")
+    
+    try:
+        target_id = int(args[1])
+        amount = int(args[2])
+    except ValueError:
+        return await message.answer("❌ ID and Amount must be numbers.")
+        
+    db = load_db()
+    if str(target_id) not in db["users"]:
+        db["users"][str(target_id)] = {"id": target_id, "credits": 0, "referrals": [], "banned": False, "bots": [], "joined_at": time.time()}
+    
+    db["users"][str(target_id)]["credits"] += amount
+    save_db(db)
+    
+    await message.answer(f"✅ Gifted <b>{amount}</b> credits to <code>{target_id}</code>.\nNew Balance: <b>{db['users'][str(target_id)]['credits']}</b>", parse_mode="HTML")
+    
+    try:
+        await message.bot.send_message(target_id, f"🎁 Admin has gifted you <b>{amount}</b> credits!\n💳 New Balance: <b>{db['users'][str(target_id)]['credits']}</b>", parse_mode="HTML")
+    except:
+        pass
+
+@dp.message(Command("ban"))
+async def cmd_ban(message: Message):
+    if not is_admin(message.from_user.id):
+        return await message.answer("⛔ Admin Only.")
+        
+    args = message.text.split()
+    if len(args) != 2:
+        return await message.answer("Usage: <code>/ban USER_ID</code>", parse_mode="HTML")
+        
+    try:
+        target_id = int(args[1])
+    except ValueError:
+        return await message.answer("❌ ID must be a number.")
+        
+    db = load_db()
+    if str(target_id) not in db["users"]:
+        return await message.answer("❌ User not found.")
+        
+    current_ban = db["users"][str(target_id)].get("banned", False)
+    db["users"][str(target_id)]["banned"] = not current_ban
+    save_db(db)
+    
+    status = "BANNED 🚫" if not current_ban else "UNBANNED ✅"
+    await message.answer(f"User <code>{target_id}</code> is now <b>{status}</b>.", parse_mode="HTML")
+
+# ==================== TEXT HANDLER ====================
 @dp.message(F.text)
 async def handle_text(message: Message):
     st = _user_states.get(message.from_user.id)
-    if not st: return await _handle_start(message, "")
+    if not st: 
+        return await _handle_start(message, "")
     if st["state"] == "wait_guild":
         digits = "".join(ch for ch in message.text if ch.isdigit())
         if not digits: return await message.answer("❌ Invalid ID:")
