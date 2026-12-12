@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # ==============================================================================
-#  SABBIR XYZ GLORY — Telegram Bot (Master UI + Fast Generator + Glory)
+#  SABBIR XYZ GLORY — Ultimate Telegram Bot (Button UI + Generator + Glory)
 # ==============================================================================
 
 import asyncio
@@ -15,7 +15,6 @@ import warnings
 import hashlib
 import hmac
 from datetime import datetime
-from typing import Optional
 
 import requests
 import urllib3
@@ -30,10 +29,9 @@ from aiogram.types import (
     Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 )
 from aiogram.client.default import DefaultBotProperties
-from aiogram.exceptions import TelegramBadRequest
 from aiohttp import web
 
-# ইমপোর্ট গ্লোরি বট (app.py)
+# Import main app
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import app as sami
 
@@ -41,7 +39,7 @@ warnings.filterwarnings("ignore")
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # ==================== CONFIGURATION ====================
-TG_TOKEN = "9157705448:AAGDmWnneFKCDZueHZ3b1n014U1EbixNIXM"
+TG_TOKEN = "9096882186:AAEb2IA8lDH-irV4nMePLqgeqLknZujf_cQ"
 ADMIN_IDS = {8752830051}
 
 FORCE_CHANNELS = ["@sell_root", "@dev_xyz1", "@sabbirxyz20"]
@@ -56,7 +54,7 @@ BOTS_PER_LAUNCH = 4
 DB_FILE = os.path.join(sami.CURRENT_DIR, "telegram_users.json")
 _user_states = {}
 
-# ==================== FAST GENERATOR (ZX FF) ====================
+# ==================== FAST GENERATOR ====================
 OAUTH_HOST = "100067.connect.garena.com"
 LOGIN_HOST = "loginbp.ppmainecoonghj.com"
 VER_HOST   = "version.ggwhitehawk.com"
@@ -66,15 +64,13 @@ HKEY    = "2ee44819e9b4598845141067b281621874d0d5d7af9d8f7e00c1e54715b7d1e3"
 API_KEY = HKEY.encode()
 AES_KEY = bytes([89, 103, 38, 116, 99, 37, 68, 69, 117, 104, 54, 37, 90, 99, 94, 56])
 AES_IV  = bytes([54, 111, 121, 90, 68, 114, 50, 50, 69, 51, 121, 99, 104, 106, 77, 37])
-
 _TLS = threading.local()
 _COOKIE_STR = "datadome=y23Z3X17pgkMHEt5zY8dqxC6BIf7WJMgC0RXNbqifHT7t9zajKe_hegFb1Ie9_7JixXpz7FRGVodOn~mWPk_NrqIIhUOXDYqKOahzoRQcyEy77GWEMcdA9_MqPJeM5qv"
 
 def _get_session():
     s = getattr(_TLS, "session", None)
     if s is None:
-        s = requests.Session()
-        s.verify = False
+        s = requests.Session(); s.verify = False
         r = Retry(total=0, connect=0, read=0, redirect=0, status=0, backoff_factor=0.0)
         ad = HTTPAdapter(max_retries=r, pool_connections=120, pool_maxsize=200)
         s.mount("https://", ad); s.mount("http://", ad)
@@ -192,8 +188,8 @@ def create_one_fast(region="BD", prefix="SABBIR"):
         
         if parsed and parsed.get("jwt"):
             return {"login_uid": str(uid), "game_uid": str(parsed.get("account_id") or uid), "password": password, "nickname": name, "jwt_token": parsed["jwt"], "region": region}
-    except Exception as e:
-        print(f"Gen Error: {e}")
+    except Exception:
+        pass
     return None
 
 # ==================== DATABASE & HELPERS ====================
@@ -209,13 +205,13 @@ def save_db(db):
 def get_user(db, user_id):
     uid = str(user_id)
     if uid not in db["users"]:
-        db["users"][uid] = {"id": user_id, "credits": STARTING_CREDITS, "referrals": [], "banned": False, "bots": [], "joined_at": time.time()}
+        db["users"][uid] = {"id": user_id, "credits": STARTING_CREDITS, "referrals": [], "banned": False, "bots": [], "joined_at": time.time(), "first_name": "Unknown"}
         save_db(db)
     return db["users"][uid]
 
 def is_admin(user_id): return user_id in ADMIN_IDS
 
-# ==================== UI KEYBOARDS ====================
+# ==================== KEYBOARDS ====================
 def kb_main(user_id):
     rows = [
         [InlineKeyboardButton(text="🚀 Launch Bot", callback_data="launch")],
@@ -224,6 +220,14 @@ def kb_main(user_id):
     ]
     if is_admin(user_id): rows.append([InlineKeyboardButton(text="⚙️ Admin Panel", callback_data="admin")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+def kb_admin():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📊 Statistics", callback_data="admin_stats")],
+        [InlineKeyboardButton(text="👥 All Users", callback_data="admin_all_users")],
+        [InlineKeyboardButton(text="📢 Broadcast/Post Message", callback_data="admin_broadcast")],
+        [InlineKeyboardButton(text="🔙 Main Menu", callback_data="back_main")]
+    ])
 
 def kb_join(missing):
     rows = [[InlineKeyboardButton(text=f"📢 {FORCE_CHANNEL_NAMES[i]}", url=FORCE_CHANNEL_LINKS[i])] for i in missing]
@@ -243,11 +247,10 @@ def kb_regions():
 def kb_back(): return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Main Menu", callback_data="back_main")]])
 def kb_cancel(): return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ Cancel", callback_data="cancel")]])
 
-# ==================== GLORY INTEGRATION ====================
+# ==================== LAUNCH LOGIC ====================
 async def _launch_worker(bot, user_id, guild_id, region):
     try:
         await bot.send_message(user_id, "⏳ <b>Generating Accounts...</b>\n<i>Bypassing IP blocks via Fast Engine...</i>", parse_mode="HTML")
-        
         accounts_data = []
         for i in range(BOTS_PER_LAUNCH):
             acc = await asyncio.to_thread(create_one_fast, region=region, prefix="SABBIR")
@@ -278,7 +281,7 @@ async def _launch_worker(bot, user_id, guild_id, region):
         user["bots"].append({"guild_id": guild_id, "region": region, "group_id": gid, "launched_at": time.time(), "uids": [a["uid"] for a in team_accounts]})
         save_db(db)
 
-        text = f"✅ <b>Launch Successful!</b>\n\n🏰 <b>Guild:</b> <code>{guild_id}</code>\n🌍 <b>Region:</b> {region}\n🤖 <b>Bots Generated:</b> {len(team_accounts)}\n\n⏳ Bots are now joining the squad!"
+        text = f"✅ <b>Launch Successful!</b>\n\n🏰 <b>Guild:</b> <code>{guild_id}</code>\n🌍 <b>Region:</b> {region}\n🤖 <b>Bots Generated:</b> {len(team_accounts)}"
         await bot.send_message(user_id, text, parse_mode="HTML", reply_markup=kb_back())
     except Exception as e:
         db = load_db(); get_user(db, user_id)["credits"] += LAUNCH_COST; save_db(db)
@@ -298,6 +301,7 @@ async def start_plain(message: Message):
 async def _handle_start(message: Message, payload: str):
     bot = message.bot; user = message.from_user
     db = load_db(); u = get_user(db, user.id)
+    u["first_name"] = user.first_name or "Unknown"
     
     if payload.startswith("ref_") and not u.get("referred_by"):
         try:
@@ -375,78 +379,164 @@ async def cb_mybot(cb: CallbackQuery):
     await cb.answer()
     await cb.message.edit_text("\n".join(lines), reply_markup=kb_back(), parse_mode="HTML")
 
+# ==================== ADMIN PANEL (BUTTONS) ====================
 @dp.callback_query(F.data == "admin")
 async def cb_admin(cb: CallbackQuery):
     if not is_admin(cb.from_user.id): return await cb.answer("⛔ Admin Only", show_alert=True)
     await cb.answer()
-    await cb.message.edit_text("⚙️ <b>Admin Panel</b>\n\nGift: <code>/gift ID Amount</code>\nBan: <code>/ban ID</code>", reply_markup=kb_back(), parse_mode="HTML")
+    await cb.message.edit_text("⚙️ <b>SABBIR XYZ GLORY - Admin Panel</b>\n\nSelect an option:", reply_markup=kb_admin(), parse_mode="HTML")
 
-# ==================== ADMIN COMMANDS ====================
-@dp.message(Command("gift"))
-async def cmd_gift(message: Message):
-    if not is_admin(message.from_user.id):
-        return await message.answer("⛔ Admin Only.")
+@dp.callback_query(F.data == "admin_stats")
+async def cb_admin_stats(cb: CallbackQuery):
+    if not is_admin(cb.from_user.id): return
+    db = load_db(); users = db.get("users", {})
+    total_users = len(users)
+    total_credits = sum(u.get("credits", 0) for u in users.values())
+    total_bots = sum(len(u.get("bots", [])) for u in users.values())
     
-    args = message.text.split()
-    if len(args) != 3:
-        return await message.answer("Usage: <code>/gift USER_ID AMOUNT</code>", parse_mode="HTML")
+    text = f"📊 <b>Bot Statistics</b>\n\n👥 Total Users: <b>{total_users}</b>\n💳 Total Credits in Market: <b>{total_credits}</b>\n🤖 Total Bots Launched: <b>{total_bots}</b>"
     
-    try:
-        target_id = int(args[1])
-        amount = int(args[2])
-    except ValueError:
-        return await message.answer("❌ ID and Amount must be numbers.")
-        
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Back", callback_data="admin")]])
+    await cb.answer()
+    await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
+
+@dp.callback_query(F.data == "admin_all_users")
+async def cb_admin_all_users(cb: CallbackQuery):
+    if not is_admin(cb.from_user.id): return
+    db = load_db(); users = db.get("users", {})
+    
+    rows = []
+    # Show latest 30 users to avoid telegram limits
+    for uid, u in list(users.items())[-30:]:
+        name = u.get("first_name", "Unknown")
+        icon = "🚫" if u.get("banned") else "👤"
+        rows.append([InlineKeyboardButton(text=f"{icon} {name} (ID: {uid})", callback_data=f"admin_viewuser_{uid}")])
+    
+    rows.append([InlineKeyboardButton(text="🔙 Back", callback_data="admin")])
+    await cb.answer()
+    await cb.message.edit_text("👥 <b>All Users:</b>\nClick on a user to manage them.", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
+
+@dp.callback_query(F.data.startswith("admin_viewuser_"))
+async def cb_admin_viewuser(cb: CallbackQuery):
+    if not is_admin(cb.from_user.id): return
+    uid = cb.data.split("_")[2]
     db = load_db()
-    if str(target_id) not in db["users"]:
-        db["users"][str(target_id)] = {"id": target_id, "credits": 0, "referrals": [], "banned": False, "bots": [], "joined_at": time.time()}
+    if uid not in db["users"]: return await cb.answer("User not found", show_alert=True)
     
-    db["users"][str(target_id)]["credits"] += amount
-    save_db(db)
+    u = db["users"][uid]
+    name = u.get("first_name", "Unknown")
+    credits = u.get("credits", 0)
+    bots = len(u.get("bots", []))
+    status = "🚫 Banned" if u.get("banned") else "✅ Active"
     
-    await message.answer(f"✅ Gifted <b>{amount}</b> credits to <code>{target_id}</code>.\nNew Balance: <b>{db['users'][str(target_id)]['credits']}</b>", parse_mode="HTML")
+    text = f"👤 <b>User Details</b>\n\n🆔 ID: <code>{uid}</code>\n📛 Name: <b>{name}</b>\n💳 Credits: <b>{credits}</b>\n🤖 Bots Launched: <b>{bots}</b>\n📌 Status: <b>{status}</b>"
     
-    try:
-        await message.bot.send_message(target_id, f"🎁 Admin has gifted you <b>{amount}</b> credits!\n💳 New Balance: <b>{db['users'][str(target_id)]['credits']}</b>", parse_mode="HTML")
-    except:
-        pass
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎁 +10", callback_data=f"admin_gift_10_{uid}"), 
+         InlineKeyboardButton(text="🎁 +50", callback_data=f"admin_gift_50_{uid}"), 
+         InlineKeyboardButton(text="🎁 +100", callback_data=f"admin_gift_100_{uid}")],
+        [InlineKeyboardButton(text="✏️ Custom Gift", callback_data=f"admin_customgift_{uid}"),
+         InlineKeyboardButton(text="🚫 Ban/Unban", callback_data=f"admin_ban_{uid}")],
+        [InlineKeyboardButton(text="🔙 Back to Users", callback_data="admin_all_users")]
+    ])
+    await cb.answer()
+    await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
 
-@dp.message(Command("ban"))
-async def cmd_ban(message: Message):
-    if not is_admin(message.from_user.id):
-        return await message.answer("⛔ Admin Only.")
-        
-    args = message.text.split()
-    if len(args) != 2:
-        return await message.answer("Usage: <code>/ban USER_ID</code>", parse_mode="HTML")
-        
-    try:
-        target_id = int(args[1])
-    except ValueError:
-        return await message.answer("❌ ID must be a number.")
-        
+@dp.callback_query(F.data.startswith("admin_gift_"))
+async def cb_admin_gift_quick(cb: CallbackQuery):
+    if not is_admin(cb.from_user.id): return
+    parts = cb.data.split("_")
+    amount = int(parts[2])
+    uid = parts[3]
+    
     db = load_db()
-    if str(target_id) not in db["users"]:
-        return await message.answer("❌ User not found.")
-        
-    current_ban = db["users"][str(target_id)].get("banned", False)
-    db["users"][str(target_id)]["banned"] = not current_ban
-    save_db(db)
-    
-    status = "BANNED 🚫" if not current_ban else "UNBANNED ✅"
-    await message.answer(f"User <code>{target_id}</code> is now <b>{status}</b>.", parse_mode="HTML")
+    if uid in db["users"]:
+        db["users"][uid]["credits"] += amount
+        save_db(db)
+        await cb.answer(f"✅ Gifted {amount} credits!", show_alert=True)
+        # Refresh user view
+        await cb_admin_viewuser(cb)
+        try: await cb.bot.send_message(uid, f"🎁 Admin gifted you <b>{amount}</b> credits!", parse_mode="HTML")
+        except: pass
 
-# ==================== TEXT HANDLER ====================
+@dp.callback_query(F.data.startswith("admin_ban_"))
+async def cb_admin_ban(cb: CallbackQuery):
+    if not is_admin(cb.from_user.id): return
+    uid = cb.data.split("_")[2]
+    db = load_db()
+    if uid in db["users"]:
+        db["users"][uid]["banned"] = not db["users"][uid].get("banned", False)
+        save_db(db)
+        status = "Banned 🚫" if db["users"][uid]["banned"] else "Unbanned ✅"
+        await cb.answer(f"User is now {status}!", show_alert=True)
+        # Refresh user view
+        await cb_admin_viewuser(cb)
+
+@dp.callback_query(F.data.startswith("admin_customgift_"))
+async def cb_admin_customgift(cb: CallbackQuery):
+    if not is_admin(cb.from_user.id): return
+    uid = cb.data.split("_")[2]
+    _user_states[cb.from_user.id] = {"state": "wait_gift_amount", "target_uid": uid}
+    await cb.answer()
+    await cb.message.edit_text(f"✏️ <b>Custom Gift</b>\n\nEnter the amount of credits you want to gift to User ID: <code>{uid}</code>\n\n(Send a number)", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ Cancel", callback_data="admin")]]), parse_mode="HTML")
+
+@dp.callback_query(F.data == "admin_broadcast")
+async def cb_admin_broadcast(cb: CallbackQuery):
+    if not is_admin(cb.from_user.id): return
+    _user_states[cb.from_user.id] = {"state": "wait_broadcast"}
+    await cb.answer()
+    await cb.message.edit_text("📢 <b>Broadcast Message</b>\n\nSend the message you want to send to ALL users:", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ Cancel", callback_data="admin")]]), parse_mode="HTML")
+
+# ==================== TEXT HANDLER (STATES) ====================
 @dp.message(F.text)
 async def handle_text(message: Message):
-    st = _user_states.get(message.from_user.id)
+    uid = message.from_user.id
+    st = _user_states.get(uid)
+    
     if not st: 
         return await _handle_start(message, "")
+        
+    # Normal User Launch State
     if st["state"] == "wait_guild":
         digits = "".join(ch for ch in message.text if ch.isdigit())
         if not digits: return await message.answer("❌ Invalid ID:")
         st["state"] = "wait_region"; st["data"] = {"guild": digits}
         return await message.answer(f"✅ Guild ID: <code>{digits}</code>\n🌍 Select Region:", reply_markup=kb_regions(), parse_mode="HTML")
+        
+    # Admin Custom Gift State
+    if st["state"] == "wait_gift_amount":
+        target_uid = st["target_uid"]
+        try:
+            amount = int(message.text)
+            db = load_db()
+            if target_uid in db["users"]:
+                db["users"][target_uid]["credits"] += amount
+                save_db(db)
+                await message.answer(f"✅ Successfully gifted <b>{amount}</b> credits to <code>{target_uid}</code>!", reply_markup=kb_admin(), parse_mode="HTML")
+                try: await message.bot.send_message(target_uid, f"🎁 Admin gifted you <b>{amount}</b> credits!", parse_mode="HTML")
+                except: pass
+            else:
+                await message.answer("❌ User not found.", reply_markup=kb_admin())
+        except ValueError:
+            return await message.answer("❌ Please send a valid number:")
+        _user_states.pop(uid, None)
+        return
+
+    # Admin Broadcast State
+    if st["state"] == "wait_broadcast":
+        db = load_db()
+        sent = 0; failed = 0
+        await message.answer("⏳ <b>Broadcasting message to all users...</b>", parse_mode="HTML")
+        for target_uid in db["users"].keys():
+            try:
+                await message.bot.send_message(target_uid, f"📢 <b>Announcement</b>\n\n{message.text}", parse_mode="HTML")
+                sent += 1
+                await asyncio.sleep(0.05) # Prevent flood limit
+            except Exception:
+                failed += 1
+        _user_states.pop(uid, None)
+        await message.answer(f"✅ <b>Broadcast Complete!</b>\n\nDelivered: {sent}\nFailed/Blocked: {failed}", reply_markup=kb_admin(), parse_mode="HTML")
+        return
 
 # ==================== MAIN ====================
 async def auto_restart():
@@ -460,7 +550,6 @@ async def auto_restart():
 async def main():
     print("="*50); print("SABBIR XYZ GLORY MASTER BOT"); print("="*50)
     
-    # Start Web Server (Glory Dashboard)
     webapp = web.Application()
     r = webapp.router
     r.add_get("/", sami.serve_index); r.add_get("/api/stats", sami.api_stats); r.add_get("/api/ping", sami.api_ping)
